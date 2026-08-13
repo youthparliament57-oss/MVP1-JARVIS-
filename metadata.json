@@ -1,0 +1,6 @@
+{
+  "name": "JARVIS System Core",
+  "description": "Clean Utility / Minimal Dashboard for JARVIS System Core MVP-1.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
