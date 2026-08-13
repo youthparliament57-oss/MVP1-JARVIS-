@@ -1,0 +1,84 @@
+name: JARVIS Android CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build & Test JARVIS Debug APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Setup Debug Keystore
+        run: |
+          if [ -f "debug.keystore.base64" ] && [ ! -f "debug.keystore" ]; then
+            echo "Restoring debug.keystore from base64 encoding..."
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+
+      - name: Setup Environment Configuration
+        env:
+          GEMINI_SECRET: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -n "$GEMINI_SECRET" ]; then
+            echo "GEMINI_API_KEY=$GEMINI_SECRET" > .env
+            echo "Successfully generated temporary .env using repository secret."
+          elif [ -f ".env.example" ]; then
+            cp .env.example .env
+            echo "No GEMINI_API_KEY repository secret detected; using .env.example fallback for compilation."
+          fi
+
+      - name: Make Gradle Wrapper Executable
+        run: chmod +x gradlew
+
+      - name: Run Unit Tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Assemble Debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Verify Debug APK Output
+        run: |
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "::error::Debug APK was not generated at expected path: $APK_PATH"
+            exit 1
+          fi
+          echo "Debug APK found: $(ls -lh "$APK_PATH")"
+
+      - name: Upload Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-MVP1-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Cleanup Temporary Environment Secrets
+        if: always()
+        run: |
+          if [ -f ".env" ]; then
+            rm -f .env
+            echo "Temporary .env configuration cleaned up successfully."
+          fi
